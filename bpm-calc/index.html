@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BPM電卓">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>BPM電卓</title>
+<style>
+  :root {
+    --bg: #111317;
+    --surface: #1a1d23;
+    --surface2: #252931;
+    --line: #2a2e36;
+    --text: #ecebe7;
+    --muted: #8b9099;
+    --accent: #ff8a3d;
+    --accent-dim: rgba(255, 138, 61, .16);
+    --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font-family: var(--sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button { font-family: inherit; color: inherit; cursor: pointer; -webkit-user-select: none; user-select: none; }
+
+  .app { height: 100%; height: 100dvh; display: flex; flex-direction: column; }
+  .main {
+    flex: 1; min-height: 0; width: 100%; max-width: 520px; margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 16px) 0 calc(env(safe-area-inset-left) + 16px);
+  }
+
+  /* BPM */
+  .top { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 12px; }
+  .bpm-row { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .step {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--surface);
+    font-size: 28px; line-height: 1;
+  }
+  .step:active { background: var(--surface2); }
+  .bpm { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .bpm input {
+    width: 5.2ch; background: none; border: 0; outline: none; color: var(--text);
+    font: 600 64px/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+    text-align: center; caret-color: var(--accent); border-radius: 8px;
+  }
+  .bpm input:focus { color: var(--accent); }
+  .unit { font-size: 12px; letter-spacing: .2em; color: var(--muted); padding-left: .2em; }
+  .sub-row { display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .chip {
+    height: 32px; padding: 0 14px; border-radius: 16px;
+    border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 15px;
+  }
+  .chip:active { background: var(--surface2); color: var(--text); }
+  .beats { display: flex; gap: 10px; }
+  .beats i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface2); }
+  .beats i.on { background: var(--text); }
+  .beats i.on:first-child { background: var(--accent); }
+  .bar { font-size: 13px; color: var(--muted); }
+
+  /* Mode switch */
+  .seg {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px;
+    background: var(--surface); border-radius: 10px; margin-bottom: 6px;
+  }
+  .seg button {
+    height: 34px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--muted); font-size: 14px; font-weight: 600;
+  }
+  .seg button[aria-selected="true"] { background: var(--surface2); color: var(--text); }
+
+  /* Table */
+  .table-wrap { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    position: sticky; top: 0; background: var(--bg);
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    text-align: right; padding: 6px 8px;
+  }
+  th:first-child { text-align: left; }
+  td { padding: 0; border-top: 1px solid var(--line); }
+  td.label { padding: 0 8px; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  tr.beat td.label { color: var(--accent); }
+  button.v {
+    width: 100%; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 8px; background: none;
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+    font-size: 18px; font-variant-numeric: tabular-nums; transition: background .3s, color .3s;
+  }
+  button.v small { font-size: 12px; color: var(--muted); }
+  button.v .sub { font-size: 11px; color: var(--muted); }
+  button.v.copied { background: var(--accent-dim); color: var(--accent); transition: none; }
+  .hint { font-size: 12px; color: var(--muted); text-align: center; padding: 6px 0 8px; }
+
+  /* Tap pad */
+  .tap {
+    flex: 0 0 auto; width: 100%;
+    height: calc(160px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border: 0; border-top: 1px solid var(--line); background: var(--surface);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    -webkit-touch-callout: none;
+  }
+  .tap.hit { animation: flash .35s ease-out; }
+  @keyframes flash { from { background: #3b2a1b; } to { background: var(--surface); } }
+  .tap-label { font-size: 28px; font-weight: 700; letter-spacing: .3em; padding-left: .3em; }
+  .tap-sub { font-size: 13px; color: var(--muted); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+    background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600;
+    padding: 8px 14px; border-radius: 18px; transition: opacity .15s, transform .15s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="main">
+    <header class="top">
+      <div class="bpm-row">
+        <button class="step" data-step="-1" aria-label="BPMを1下げる">−</button>
+        <label class="bpm">
+          <input id="bpm" type="text" inputmode="decimal" autocomplete="off" value="120.0" aria-label="BPM">
+          <span class="unit">BPM</span>
+        </label>
+        <button class="step" data-step="1" aria-label="BPMを1上げる">+</button>
+      </div>
+      <div class="sub-row">
+        <button class="chip" data-mul="0.5" aria-label="BPMを半分にする">÷2</button>
+        <div class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <button class="chip" data-mul="2" aria-label="BPMを倍にする">×2</button>
+      </div>
+      <p class="bar" id="barInfo"></p>
+    </header>
+
+    <nav class="seg" role="tablist">
+      <button role="tab" data-mode="ms" aria-selected="true">ディレイ ms</button>
+      <button role="tab" data-mode="hz" aria-selected="false">LFO Hz</button>
+      <button role="tab" data-mode="rev" aria-selected="false">リバーブ</button>
+    </nav>
+
+    <section class="table-wrap"><table id="table"></table></section>
+    <p class="hint">数字をタップするとコピー</p>
+  </div>
+
+  <button id="tap" class="tap" aria-label="タップしてBPMを測る">
+    <span class="tap-label">TAP</span>
+    <span class="tap-sub" id="tapSub">リズムに合わせて叩く</span>
+  </button>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const MIN = 20, MAX = 400;
+  const $ = s => document.querySelector(s);
+  const bpmEl = $('#bpm'), table = $('#table'), barInfo = $('#barInfo');
+  const tapBtn = $('#tap'), tapSub = $('#tapSub'), toast = $('#toast');
+  const dots = [...document.querySelectorAll('.beats i')];
+  const segBtns = [...document.querySelectorAll('.seg button')];
+
+  // ---- 保存（前回のBPMと表示を覚えておく）
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  const clamp = v => Math.min(MAX, Math.max(MIN, v));
+  const round1 = v => Math.round(v * 10) / 10;
+
+  let bpm = round1(clamp(parseFloat(store.get('bpm', '120')) || 120));
+  let mode = store.get('mode', 'ms');
+  if (!['ms', 'hz', 'rev'].includes(mode)) mode = 'ms';
+  let beatOrigin = performance.now();
+
+  function setBpm(v) {
+    if (!isFinite(v)) return;
+    bpm = round1(clamp(v));
+    store.set('bpm', String(bpm));
+    render();
+  }
+
+  // ---- 計算
+  const noteMs = div => 240000 / bpm / div;          // 全音符 = 4拍
+  const fmtMs = v => v.toFixed(1);
+  const fmtHz = v => v < 1 ? v.toFixed(3) : v < 10 ? v.toFixed(2) : v.toFixed(1);
+  const fmtTime = v => v >= 1000 ? (v / 1000).toFixed(2) + ' s' : Math.round(v) + ' ms';
+  const label = div => div === 0.25 ? '4小節' : div === 0.5 ? '2小節' : '1/' + div;
+
+  const cell = (display, copy, sub) =>
+    `<td><button class="v" data-copy="${copy}"><span>${display}</span>${sub ?`<span class="sub">${sub}</span>` : ''}</button></td>`;
+
+  function render() {
+    if (document.activeElement !== bpmEl) bpmEl.value = bpm.toFixed(1);
+    barInfo.textContent = `1拍 ${fmtMs(60000 / bpm)} ms ・ 1小節 ${(240 / bpm).toFixed(3)} 秒`;
+
+    let html = '';
+    if (mode === 'ms' || mode === 'hz') {
+      const divs = mode === 'ms' ? [1, 2, 4, 8, 16, 32, 64] : [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+      const f = mode === 'ms' ? fmtMs : ms => fmtHz(1000 / ms);
+      html += '<thead><tr><th>音符</th><th>通常</th><th>付点</th><th>3連</th></tr></thead><tbody>';
+      for (const d of divs) {
+        const base = noteMs(d);
+        const vals = [base, base * 1.5, base * 2 / 3].map(f);
+        html += `<tr${d === 4 ? ' class="beat"' : ''}><td class="label">${label(d)}</td>${vals.map(v => cell(v, v)).join('')}</tr>`;
+      }
+      html += '</tbody>';
+    } else {
+      // リバーブの目安：合計（プリディレイ＋ディケイ）を音符の長さに合わせる
+      const rows = [[4, 128], [2, 64], [1, 32], [0.5, 16]];
+      html += '<thead><tr><th>長さ</th><th>プリディレイ</th><th>ディケイ</th></tr></thead><tbody>';
+      for (const [d, p] of rows) {
+        const total = noteMs(d), pre = noteMs(p), dec = total - pre;
+        const decShow = dec >= 1000 ? (dec / 1000).toFixed(2) : fmtMs(dec);
+        const decUnit = dec >= 1000 ? ' s' : ' ms';
+        html += `<tr><td class="label">${d === 1 ? '1小節' : label(d)}</td>`
+          + cell(`${fmtMs(pre)}<small> ms</small>`, fmtMs(pre), '1/' + p)
+          + cell(`${decShow}<small>${decUnit}</small>`, decShow, '合計 ' + fmtTime(total))
+          + '</tr>';
+      }
+      html += '</tbody>';
+    }
+    table.innerHTML = html;
+  }
+
+  // ---- 表示の切り替え
+  function setMode(m) {
+    mode = m;
+    store.set('mode', m);
+    segBtns.forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
+    render();
+  }
+  segBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  // ---- コピー
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+  let toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1200);
+  }
+  table.addEventListener('click', e => {
+    const b = e.target.closest('button.v');
+    if (!b) return;
+    const text = b.dataset.copy;
+    copyText(text).then(ok => {
+      b.classList.add('copied');
+      setTimeout(() => b.classList.remove('copied'), 450);
+      showToast(ok ? `${text} をコピー` : 'コピーできませんでした');
+    });
+  });
+
+  // ---- −/+（押しっぱなしで連続）
+  document.querySelectorAll('.step').forEach(btn => {
+    const step = parseFloat(btn.dataset.step);
+    let t1, t2;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (document.activeElement === bpmEl) bpmEl.blur();
+      setBpm(bpm + step);
+      stop();
+      t1 = setTimeout(() => { t2 = setInterval(() => setBpm(bpm + step), 70); }, 400);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+  });
+  document.querySelectorAll('[data-mul]').forEach(btn =>
+    btn.addEventListener('click', () => setBpm(bpm * parseFloat(btn.dataset.mul))));
+
+  // ---- 数字を直接入力
+  bpmEl.addEventListener('focus', () => setTimeout(() => bpmEl.select(), 0));
+  bpmEl.addEventListener('keydown', e => { if (e.key === 'Enter') bpmEl.blur(); });
+  bpmEl.addEventListener('input', () => {
+    const v = parseFloat(bpmEl.value.replace(',', '.'));
+    if (v >= MIN && v <= MAX) { bpm = round1(v); store.set('bpm', String(bpm)); render(); }
+  });
+  bpmEl.addEventListener('blur', () => {
+    const v = parseFloat(bpmEl.value.replace(',', '.'));
+    if (isFinite(v)) setBpm(v);
+    bpmEl.value = bpm.toFixed(1);
+  });
+
+  // ---- タップテンポ
+  const TAP_DEFAULT = 'リズムに合わせて叩く';
+  let taps = [], tapCount = 0, seriesStart = 0, idleTimer;
+  function flash() { tapBtn.classList.remove('hit'); void tapBtn.offsetWidth; tapBtn.classList.add('hit'); }
+  function doTap() {
+    if (document.activeElement === bpmEl) bpmEl.blur();
+    const t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) { taps = []; tapCount = 0; }
+    taps.push(t);
+    tapCount++;
+    if (taps.length === 1) seriesStart = t;
+    if (taps.length > 9) taps.shift();               // 直近8間隔の平均
+    flash();
+    if (taps.length >= 2) {
+      setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+      beatOrigin = seriesStart;                       // 拍の点滅を叩いたタイミングに合わせる
+      tapSub.textContent = `${tapCount}回目 ・ 2秒あけるとリセット`;
+    } else {
+      tapSub.textContent = 'もう一度';
+    }
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { tapSub.textContent = TAP_DEFAULT; }, 2000);
+  }
+  tapBtn.addEventListener('pointerdown', e => { e.preventDefault(); doTap(); });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && document.activeElement !== bpmEl) { e.preventDefault(); doTap(); }
+  });
+
+  // ---- 拍の点滅
+  let lastIdx = -1;
+  function loop(now) {
+    const n = Math.floor((now - beatOrigin) / (60000 / bpm));
+    const idx = ((n % 4) + 4) % 4;
+    if (idx !== lastIdx) { dots.forEach((d, i) => d.classList.toggle('on', i === idx)); lastIdx = idx; }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  setMode(mode);
+
+  // ---- オフラインで動くようにする（https か localhost のときだけ）
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
